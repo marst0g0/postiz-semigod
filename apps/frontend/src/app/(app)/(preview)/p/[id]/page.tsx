@@ -165,6 +165,9 @@ export default async function Auth(
                                 isContain={true}
                                 src={p.path}
                                 autoplay={true}
+                                controls={true}
+                                // keeps the control bar of tall videos inside the 500px box
+                                videoClassName="max-h-[500px] object-contain"
                               />
                             </div>
                           ))}
