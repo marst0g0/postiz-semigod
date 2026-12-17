@@ -30,28 +30,66 @@ Esto documenta la corrección hecha a mano y lo que hay que construir para que M
 
 Nota: en algunos videos IG usa otro archivo (versión 1080p, más liviana) que YT/LI (4K). Es intencional; ffprobe da la misma duración.
 
-## Qué implementar en mark-social
+## Qué implementar en mark-social: estado al 17-dic-2026
 
-1. **Regla de calendario explícita** en el prompt o la configuración del agente: 1 video = 1 día hábil =
-   IG + IG prueba + YT + LI. Que pregunte antes de poner más de un video por día.
-2. **IG de prueba nativo**: un parámetro `ig_trial: true` (por defecto en Erick) crea un segundo grupo
-   solo IG con `is_trial_reel` / `graduation_strategy`. La regla de `video_source` debe contar por
-   *video + canal + variante*, no solo por video. Opcional: `allow_duplicate: true` cuando el humano lo pida.
-3. **Estado transaccional**: un item pasa a "programado" solo si Postiz respondió 2xx, y se guardan los
-   IDs de post y grupo que devolvió. Si no, queda en `error` con el motivo.
-4. **Herramientas nuevas**: `social_retry(item)`, `social_delete(item)` (borra en Postiz y en
-   mark-social) y `social_reschedule(item, fecha)`.
-5. **Límite de llamadas**: leer el 429, esperar y reintentar con backoff (no rendirse ni reintentar en loop,
-   porque cada intento extiende el bloqueo). Agrupar IG+YT+LI en una sola llamada `POST /posts`: 1 llamada por grupo.
-6. **Verificar antes de informar**: después de programar o mover, `GET /public/v1/posts` en la ventana
-   afectada y comparar con lo planeado. Informar al usuario solo lo verificado.
-7. **Limpieza pendiente**: items fantasma E-028 a E-035; actualizar E-016 a E-043 con los IDs y fechas
-   nuevos (consultar `GET /posts`); programar #1 "El mapa del tesoro" el 21-dic con los captions ya aprobados.
+Todo implementado en `marst0g0/mark-social-mcp` (rama `main`), con pruebas contra un Postiz simulado (`npm test`, 22 casos).
+Mark lo usa desde el 17-dic (`openclaw mcp reload`; el MCP expone 16 herramientas).
+
+| # | Mejora | Estado | Commit |
+|---|---|---|---|
+| 1 | Regla 1 video = 1 día hábil = IG + IG prueba + YT + LI | Hecha: guardrail en el MCP y regla escrita en el skill `erick-social` (workspace `c54bdc9`) | `559cc80`, `013c468` |
+| 2 | IG prueba nativo (`ig_trial`, por defecto `true`) y unicidad video + canal + variante | Hecha | `f2a03b0`, `013c468` |
+| 3 | Estado transaccional | Hecho | `dec2d43`, `6c6b802` |
+| 4 | `social_retry`, `social_delete` y `social_reschedule` | Hechas | `dec2d43`, `559cc80` |
+| 5 | Límite de llamadas: backoff ante 429 y una llamada por video | Hecho | `8e65389` |
+| 6 | Verificar con `GET /posts` antes de informar | Hecho | `559cc80`, `6c6b802` |
+| 7 | Limpieza: IDs de E-016 a E-043, fantasmas E-028 a E-035 y #1 "El mapa del tesoro" | Hecha | `25ebb6f`, `c2d8956` |
+
+### Cómo funciona ahora
+
+- **Datos.** La tabla `posts` tiene `variant` (`main` / `trial`) y es única por item + canal + variante.
+  Las filas existentes quedaron en `main`. Por cada post se guardan el ID del post y el del grupo.
+  En Postiz **cada post tiene su propio grupo**, aunque IG, YT y LI se creen en la misma llamada (se comprobó con #1).
+- **Programar** (`social_schedule_post`):
+  - Antes de llamar a Postiz se registra cada post como `PENDING`.
+  - **Llamada A:** IG + YT + LI en un solo `POST /posts`. **Llamada B:** IG prueba
+    (`is_trial_reel: true`, `graduation_strategy: "SS_PERFORMANCE"`, mismo video y caption que el IG).
+  - Un post pasa a `QUEUE` solo si Postiz respondió 2xx con su ID. Si no, queda `FAILED` con el motivo.
+  - El item pasa por `pendiente` y termina en `programado` solo si los 4 posts existen **y** aparecen en
+    `GET /posts` con la fecha y el estado esperados. Si no, termina en `error` con el detalle.
+- **Regla de calendario.** El MCP bloquea un segundo video el mismo día y los fines de semana.
+  `allow_shared_day: true` solo se usa con el OK explícito de un humano.
+  El IG prueba no cuenta para el tope diario por canal.
+- **Límite de Postiz.**
+  - Presupuesto propio de 140 `POST /posts` por hora (`SOCIAL_POSTIZ_CREATE_BUDGET`). Al agotarse,
+    mark-social no llama a Postiz y deja el post `FAILED` con la hora en que se libera cupo.
+  - Ante un 429: pausas crecientes de 60 s, ×2 cada vez, con tope de 1 h, respetando `Retry-After`.
+    Son a lo sumo 3 intentos y 10 min de espera por llamada.
+  - La pausa queda guardada en sqlite, así que ninguna otra llamada toca la API mientras dure.
+    Lo pendiente se completa con `social_retry`, nunca con otro `social_schedule_post`.
+- **`social_retry`** reenvía solo los posts `FAILED`, con una llamada para los `main` y otra para el IG prueba.
+  No reintenta si Postiz pudo haber creado un post sin devolver su ID.
+- **`social_reschedule`** usa `PUT /posts/:id/date`: un PUT por post, por canal y variante, sin borrar ni recrear.
+  - Si un canal falla, devuelve los ya movidos a su fecha original, para que el video no quede en dos días.
+  - Un 404 marca el post como `MISSING`. Lo publicado no se mueve, y `republish` nunca se envía.
+  - Termina verificando con `GET /posts`.
+  - `social_update_post` con solo una fecha delega en `social_reschedule`. Cambiar el caption de IG recrea el Reel y el IG prueba.
+- **`social_delete`** borra en Postiz (un 404 cuenta como ya borrado) y marca el item `borrado`. Solo se usa por pedido humano y no toca lo publicado.
+- **Informe.** Cada respuesta trae `report` y `verification`. Mark le dice al humano solo lo que dice `report`,
+  que está armado con lo verificado en `GET /posts`.
+
+### Pendiente o fuera de alcance
+
+- `social_reject` y `social_restore` (draft ↔ schedule) todavía no verifican con `GET /posts`.
+- `GET /posts` no devuelve el media: en E-016 a E-043, `media_json` es el que tenía mark-social, aunque Postiz
+  use la versión 1080p en algunos IG. No afecta a `social_reschedule`; solo importaría si se recrea un post.
 
 ## Qué implementar en el fork de Postiz
 
-- **`PUT /public/v1/posts/:id/date`** (hecho, parche `[semigod-patch] API pública: PUT …/date`; disponible
-  cuando se construya y despliegue la imagen). Body: `{ "date": "2026-12-22T15:00:00.000Z", "action"?: "schedule" | "update", "republish"?: boolean }`.
+- **`PUT /public/v1/posts/:id/date`** (hecho, parche `[semigod-patch] API pública: PUT …/date`).
+  **Desplegado y probado el 17-dic-2026** con el LinkedIn de E-043 (`cmxqxkyp10020jt7c718j7dn4`), 14-ene → 15-ene → 14-ene:
+  cada PUT respondió 200, `GET /posts` confirmó cada fecha, y el post conservó su ID, su grupo y el estado `QUEUE`.
+  En el servidor, cada PUT canceló la publicación programada anterior y creó una nueva; quedó una sola activa. Body: `{ "date": "2026-12-22T15:00:00.000Z", "action"?: "schedule" | "update", "republish"?: boolean }`.
   Usa `PostsService.changeDate`, igual que el drag & drop del calendario: mueve la fecha y reinicia el workflow de Temporal.
   `action` por defecto es `schedule`. Los posts ya publicados responden 400, salvo `republish: true`. Si el post no existe o está borrado, responde 404.
   No pasa por el throttler (que solo limita `POST /public/v1/posts`). Se llama **una vez por post** (por canal), no por grupo.
