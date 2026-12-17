@@ -78,11 +78,25 @@ Mark lo usa desde el 17-dic (`openclaw mcp reload`; el MCP expone 16 herramienta
 - **Informe.** Cada respuesta trae `report` y `verification`. Mark le dice al humano solo lo que dice `report`,
   que está armado con lo verificado en `GET /posts`.
 
-### Pendiente o fuera de alcance
+### Pendientes de la corrección
 
-- `social_reject` y `social_restore` (draft ↔ schedule) todavía no verifican con `GET /posts`.
-- `GET /posts` no devuelve el media: en E-016 a E-043, `media_json` es el que tenía mark-social, aunque Postiz
-  use la versión 1080p en algunos IG. No afecta a `social_reschedule`; solo importaría si se recrea un post.
+1. **Verificar vetar, restaurar y borrar con `GET /posts`: implementado, falta la prueba con un post real** (`df10bf3`).
+   `GET /public/v1/posts` devuelve también los borradores (no filtra por estado) y excluye los borrados.
+   - `social_reject` pasa el post a borrador y verifica `state: DRAFT`. Si no coincide, el `report` dice que no se confirme el veto.
+   - `social_restore` verifica que el post vuelva a `QUEUE` con su fecha. Si no, el item queda en `error`.
+   - `social_delete` verifica que el post ya no aparezca. Si sigue apareciendo, no se da por borrado.
+   - `GET /posts` devuelve siempre los posts recurrentes (`intervalInDays`), aunque caigan fuera del rango.
+     mark-social los descarta en todas las comparaciones: verificación y `social_sync`.
+   - Probado con el Postiz simulado (29 pruebas). La prueba con un post real espera la elección y el OK del usuario.
+2. **Archivo de video al recrear un post: resuelto** (`df10bf3`).
+   - Se mantiene el `media_json` que ya tenía mark-social.
+   - Para recrear un post (cambiar el texto), se usa el archivo que informe `GET /posts` para ese post, nunca el de la base.
+   - **Limitación:** hoy `GET /public/v1/posts` no devuelve el media de los posts, y la API pública no tiene
+     `GET /posts/:id` ni `GET /posts/group/:group` (responden `Cannot GET`). Por eso, mientras Postiz no lo
+     informe, cambiar el texto de un post **queda bloqueado**: el cambio se hace en la UI de Postiz, o se
+     recrea con el archivo de mark-social solo con OK humano explícito (`media_from_db: true`).
+   - Opción en el fork: que `GET /public/v1/posts` incluya `image` (o `value[0].image`) de cada post.
+     mark-social ya lo lee si viene (`mediaOf`).
 
 ## Qué implementar en el fork de Postiz
 
