@@ -118,7 +118,7 @@ Mark lo usa desde el 17-dic (`openclaw mcp reload`; el MCP expone 16 herramienta
   - Skill (`6acec87`): explica la regla de forma explícita.
   - Se reactivó el cron "Sync + digest" (09:00 y 18:00).
   - E-016 quedó como "borrado" en mark-social.
-- **Revisión del resto:** los 21 items programados desde el 18-dic (E-017 a E-043, y E-044 del 21-dic) vienen de `Reels/4. Listos/Reels terminados jornada 7`.
+- **Revisión del resto:** los 20 items programados desde el 18-dic (E-017 a E-027, E-036 a E-043 y E-044) vienen de `Reels/4. Listos/Reels terminados jornada 7`.
 
 ## Qué implementar en el fork de Postiz
 
