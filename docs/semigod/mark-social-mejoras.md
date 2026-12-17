@@ -109,6 +109,17 @@ Mark lo usa desde el 17-dic (`openclaw mcp reload`; el MCP expone 16 herramienta
    - Opción en el fork: que `GET /public/v1/posts` incluya `image` (o `value[0].image`) de cada post.
      mark-social ya lo lee si viene (`mediaOf`).
 
+## Incidente 17-dic-2026: se publicó un video sin terminar (E-016)
+
+- **Qué salió:** E-016 "Ganas bien, pero sigues sin tener nada", 17-dic 12:00, en IG, IG prueba, YT y LI. El equipo lo eliminó a mano de las redes.
+- **Causa:** el 7-dic Mark lo tomó de `Reels/2. Grabados` (archivo `SEMI_20261126_0023.MP4`, 1,3 GB, clip de cámara), lo llamó "el video final" y tomó como aprobación un "está bien, pero…" que respondía sobre fechas. La skill ya prohibía `2. Grabados`, pero mark-social no lo verificaba. Además, el cron "Sync + digest", que envía el video a revisión antes de publicar, estaba apagado desde el 30-nov.
+- **Arreglo:**
+  - mark-social (`a8dc0d6`): `social_schedule_post` comprueba con rclone que `video_source` esté en `Reels/4. Listos` o en `YouTube/4. Listos`, y bloquea los nombres de clip de cámara. Solo se salta la comprobación con `allow_not_listos`, que requiere el OK humano explícito para ese archivo. Si Drive no responde, no programa.
+  - Skill (`6acec87`): explica la regla de forma explícita.
+  - Se reactivó el cron "Sync + digest" (09:00 y 18:00).
+  - E-016 quedó como "borrado" en mark-social.
+- **Revisión del resto:** los 21 items programados desde el 18-dic (E-017 a E-043, y E-044 del 21-dic) vienen de `Reels/4. Listos/Reels terminados jornada 7`.
+
 ## Qué implementar en el fork de Postiz
 
 - **`PUT /public/v1/posts/:id/date`** (hecho, parche `[semigod-patch] API pública: PUT …/date`).
