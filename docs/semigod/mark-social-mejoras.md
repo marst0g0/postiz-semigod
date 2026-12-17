@@ -50,7 +50,9 @@ Nota: en algunos videos IG usa otro archivo (versión 1080p, más liviana) que Y
 
 ## Qué implementar en el fork de Postiz
 
-- **`PUT /public/v1/posts/:id/date`** → `PostsService.changeDate(org.id, id, date, 'schedule')`, igual que
-  el drag & drop del dashboard. Reinicia el workflow de Temporal y no pasa por el throttler (que solo
-  limita `POST /public/v1/posts`). Con esto, reprogramar deja de ser borrar y volver a crear.
+- **`PUT /public/v1/posts/:id/date`** (hecho, parche `[semigod-patch] API pública: PUT …/date`; disponible
+  cuando se construya y despliegue la imagen). Body: `{ "date": "2026-12-22T15:00:00.000Z", "action"?: "schedule" | "update", "republish"?: boolean }`.
+  Usa `PostsService.changeDate`, igual que el drag & drop del calendario: mueve la fecha y reinicia el workflow de Temporal.
+  `action` por defecto es `schedule`. Los posts ya publicados responden 400, salvo `republish: true`. Si el post no existe o está borrado, responde 404.
+  No pasa por el throttler (que solo limita `POST /public/v1/posts`). Se llama **una vez por post** (por canal), no por grupo.
 - Documentar `API_LIMIT=150` en `deploy/ergon_2/.env.example` (hecho).
