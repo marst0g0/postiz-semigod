@@ -28,6 +28,7 @@ import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/me
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { ChangePostStatusDto } from '@gitroom/nestjs-libraries/dtos/posts/change.post.status.dto';
 import { UpdatePostSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/update.post.settings.dto';
+import { ChangePostDateDto } from '@gitroom/nestjs-libraries/dtos/posts/change.post.date.dto';
 import {
   AuthorizationActions,
   Sections,
@@ -678,6 +679,24 @@ export class PublicIntegrationsController {
   ) {
     Sentry.metrics.count('public_api-request', 1);
     return this._postsService.changePostStatus(org.id, id, body.status);
+  }
+
+  @Put('/posts/:id/date')
+  async changePostDate(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: ChangePostDateDto
+  ) {
+    Sentry.metrics.count('public_api-request', 1);
+    // unlike the dashboard, API clients call this to reschedule, so the
+    // default is to requeue; published posts stay guarded by republish
+    return this._postsService.changeDate(
+      org.id,
+      id,
+      body.date,
+      body.action || 'schedule',
+      !!body.republish
+    );
   }
 
   @Put('/posts/:id/release-id')
