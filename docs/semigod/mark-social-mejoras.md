@@ -80,14 +80,25 @@ Mark lo usa desde el 17-dic (`openclaw mcp reload`; el MCP expone 16 herramienta
 
 ### Pendientes de la corrección
 
-1. **Verificar vetar, restaurar y borrar con `GET /posts`: implementado, falta la prueba con un post real** (`df10bf3`).
+1. **Verificar vetar, restaurar y borrar con `GET /posts`: resuelto y probado con un post real** (`df10bf3`, `48aa99e`).
    `GET /public/v1/posts` devuelve también los borradores (no filtra por estado) y excluye los borrados.
    - `social_reject` pasa el post a borrador y verifica `state: DRAFT`. Si no coincide, el `report` dice que no se confirme el veto.
    - `social_restore` verifica que el post vuelva a `QUEUE` con su fecha. Si no, el item queda en `error`.
    - `social_delete` verifica que el post ya no aparezca. Si sigue apareciendo, no se da por borrado.
    - `GET /posts` devuelve siempre los posts recurrentes (`intervalInDays`), aunque caigan fuera del rango.
      mark-social los descarta en todas las comparaciones: verificación y `social_sync`.
-   - Probado con el Postiz simulado (29 pruebas). La prueba con un post real espera la elección y el OK del usuario.
+   - **Protecciones de `social_restore`** (`PUT /posts/:id/status` no las tiene):
+     - Antes de llamar, lee el estado y la fecha **reales** en `GET /posts`.
+     - Si el post no está en `DRAFT`, no lo toca: con `PUBLISHED` lo volvería a publicar.
+     - Si la fecha ya pasó, o falta menos de 1 h, no lo toca: lo publicaría de inmediato. Pide al humano una
+       fecha nueva y usa `social_reschedule` con `restore_vetoed: true` (`PUT /date` con `action: schedule`, que lo mueve y lo deja en cola).
+   - **`social_reschedule` no quita vetos:** con `action: schedule`, un post en borrador pasa a cola. Si se mueve un item
+     con redes vetadas, esas redes vuelven a borrador, salvo que se pase `restore_vetoed: true` con OK humano.
+   - **Prueba real, 17-dic-2026**, con el LinkedIn de E-043 (`cmxqxkyp10020jt7c718j7dn4`, grupo `eeaf2806-…`):
+     - Veto: `PUT …/status` `draft` entre las 03:35:11.71Z y las 03:35:11.98Z. `GET /posts` mostró DRAFT el 14-ene a las 15:00Z.
+     - Restauración: `PUT …/status` `schedule` entre las 03:35:16.00Z y las 03:35:16.08Z. `GET /posts` mostró QUEUE el 14-ene a las 15:00Z.
+     - El post conservó su ID y su grupo. Después de la prueba, la base y Postiz siguen coincidiendo (84 = 84).
+   - Pruebas con el Postiz simulado: 33.
 2. **Archivo de video al recrear un post: resuelto** (`df10bf3`).
    - Se mantiene el `media_json` que ya tenía mark-social.
    - Para recrear un post (cambiar el texto), se usa el archivo que informe `GET /posts` para ese post, nunca el de la base.
