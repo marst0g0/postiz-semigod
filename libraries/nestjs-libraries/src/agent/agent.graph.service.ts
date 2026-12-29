@@ -1,3 +1,4 @@
+import { textModel, hasCustomOpenAIBaseUrl } from '@gitroom/nestjs-libraries/openai/openai.models';
 import { Injectable } from '@nestjs/common';
 import {
   BaseMessage,
@@ -25,9 +26,9 @@ const toolNode = new ToolNode(tools);
 
 const model = new ChatOpenAI({
   apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-  model: 'gpt-6.2-sol',
+  model: textModel('gpt-6.2-sol'),
   // gpt-6 models only call tools (the research step) through the Responses API
-  useResponsesApi: true,
+  useResponsesApi: !hasCustomOpenAIBaseUrl(),
 });
 
 interface WorkflowChannelsState {

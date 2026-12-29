@@ -1,3 +1,4 @@
+import { textModel, hasCustomOpenAIBaseUrl } from '@gitroom/nestjs-libraries/openai/openai.models';
 import { Injectable } from '@nestjs/common';
 import { Agent } from '@mastra/core/agent';
 import { openai } from '@ai-sdk/openai';
@@ -120,7 +121,9 @@ export class LoadToolsService {
       )}
 `;
       },
-      model: openai('gpt-6.2-sol'),
+      model: hasCustomOpenAIBaseUrl()
+        ? openai.chat(textModel('gpt-6.2-sol'))
+        : openai(textModel('gpt-6.2-sol')),
       tools,
       memory: new Memory({
         storage: pStore,
